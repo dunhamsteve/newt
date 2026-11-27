@@ -1628,6 +1628,7 @@ checkWhere ctx decls body ty = do
   top <- getTop
   clauses' <- traverse makeClause clauses
   vty <- eval ctx.env funTy
+  -- add TypeInfo for clauses
   traverse_ (registerClause nfc ctx vty) $ map fst clauses
   addTypeInfo nfc name ctx vty nfc
   debug "\{name} vty is \{show vty}"

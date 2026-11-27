@@ -230,6 +230,7 @@ makeCons names = do
 
 -- Try to make edits for case split / add missing cases
 -- The heuristics can be dicey for monad assignments and let
+-- `inPlace` is True for case split and False for add missing
 makeEdits : FC → List (List String) → Bool → M (List FileEdit)
 makeEdits fc@(MkFC uri (MkBounds sr sc er ec)) cons inPlace = do
   top <- getTop
@@ -238,8 +239,11 @@ makeEdits fc@(MkFC uri (MkBounds sr sc er ec)) cons inPlace = do
   let (Just line) = getAt' sr lines | _ => pure Nil
   let cs = unpack line
   let head = take (cast sc) cs
-  let tail = drop (S $ cast (ec - 1)) cs
+  let tail = drop (cast ec) cs
   let (splitKind, before, _after) = splitEquals Lin tail
+  let stail = ec + slen before
+  let etail = stail + slen _after
+  let tailFC = MkFC uri (MkBounds sr stail sr etail)
 
   let (splitKind, head) = the (Flavor × List Char) $ case letHead Z head of
     Just head => (MonadSplit,head)
@@ -249,11 +253,7 @@ makeEdits fc@(MkFC uri (MkBounds sr sc er ec)) cons inPlace = do
   let phead = pack head
   let indent = getIndent 0 head
   let nextrow = scan indent lines (sr + 1)
-  -- FIXME - doesn't handle `let`, but that's a little messy
-  -- need to remove let and add `|`, but also indent.
-  -- Existing `|` would have their own indent, indent of let matters. etc.
-  -- No init or first :: rest for add missing case
-  let (edits, rest) = doFirst inPlace cons
+  let (edits, rest) = doFirst inPlace cons tailFC
 
   let phead = pack head
   let fc' = MkFC uri (MkBounds nextrow 0 nextrow 0)
@@ -271,21 +271,23 @@ makeEdits fc@(MkFC uri (MkBounds sr sc er ec)) cons inPlace = do
   putStrLn "edits \{debugStr edits}"
   pure edits
   where
-    -- FIXME if `in` is on the same line, the | ends up after in
+    -- FIXME if `in` is on the same line, the | ends up after `in`
+    -- maybe split three-way (prefix, let, in ...), keep the tail for a newline, use
+    -- the first for indent, and length of first two bits for the start of the edit to remove `in...`
     letHead : Nat → List Char → Maybe (List Char)
     letHead acc (' ' :: 'l' :: 'e' :: 't' :: ' ' :: xs) = Just $ replicate (S acc) ' ' ++ xs
     letHead acc (x :: xs) = letHead (S acc) xs
     letHead acc Nil = Nothing
-
 
     scan : Int → List String → Int → Int
     scan indent lines row =
       let x = getIndent 0 $ unpack $ fromMaybe "" $ getAt' row lines in
       if x <= indent then row else scan indent lines (row + 1)
 
-    doFirst : Bool → List String → (List FileEdit × List String)
-    doFirst True (first :: rest) = (MkEdit fc first :: Nil, rest)
-    doFirst _ cons = (Nil, cons)
+    doFirst : Bool → List String → FC → (List FileEdit × List String)
+    doFirst True (first :: rest) _ = (MkEdit fc first :: Nil, rest)
+    -- Impossible clause
+    doFirst _ cons tailFC = ([MkEdit fc "()", MkEdit tailFC ""] , cons)
 
 addMissingCases : Int → Int → FC → Context → List QName → M (List CodeAction)
 addMissingCases _ _ fc@(MkFC uri (MkBounds sr sc er ec)) ctx names = do
@@ -432,13 +434,14 @@ introActions _ = pure Nil
 -- so we'll use this to see if a candidate is "compatible" - a very loose unify
 -- We want to accept functions that would work with a few arguments filled in and don't want to spend too much time.
 -- how do we handle Bnd? wildcard? must match? (they're deBruijn), but we're going to be looking inside a pi on one side.
+-- TODO it would be nice to add the current function to the pool of candidates, but what is the current function?
 filterType : Tm → Tm → Bool
 filterType exp cand = go exp (fst $ splitTele cand)
   where
     go : Tm → Tm → Bool
     -- Assume Bnd from the pi is implicit solved to match
     go _ (Bnd _ _) = True
-    go (Ref _ nm) (Ref _ nm') = trace "CMP \{show nm} \{show nm'}" nm == nm'
+    go (Ref _ nm) (Ref _ nm') = nm == nm'
     go (App _ t u _) (App _ t' u' _) = if go t t' then go u u' else False
     -- needed when we have say IO ?m10, but has the side effect of allowing anything
     -- If we're looking at an unsolved meta. (The do blocks are full of them.)
