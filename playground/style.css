@@ -158,7 +158,7 @@ svg.icon {
 #result {
   font-family: 'Comic Code', monospace;
   font-size: 12px;
-  white-space: pre;
+  white-space: pre-wrap;
   padding: 5px;
 }
 .tooltip {
