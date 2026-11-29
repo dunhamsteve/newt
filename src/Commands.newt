@@ -287,7 +287,8 @@ makeEdits fc@(MkFC uri (MkBounds sr sc er ec)) cons inPlace = do
     doFirst : Bool → List String → FC → (List FileEdit × List String)
     doFirst True (first :: rest) _ = (MkEdit fc first :: Nil, rest)
     -- Impossible clause
-    doFirst _ cons tailFC = ([MkEdit fc "()", MkEdit tailFC ""] , cons)
+    doFirst True cons tailFC = ([MkEdit fc "()", MkEdit tailFC ""] , cons)
+    doFirst False cons _ = (Nil, cons)
 
 addMissingCases : Int → Int → FC → Context → List QName → M (List CodeAction)
 addMissingCases _ _ fc@(MkFC uri (MkBounds sr sc er ec)) ctx names = do

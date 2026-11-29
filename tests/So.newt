@@ -1,0 +1,62 @@
+
+module So
+
+import Prelude
+
+-- Cribbed from Idris
+
+data So : Bool → U where
+  Oh : So True
+
+choose : (b : Bool) → Either (So b) (So (not b))
+choose False = Right Oh
+choose True = Left Oh
+
+decSo : (b : Bool) → Dec (So b)
+decSo True = Yes Oh
+-- Idris has `uninhabited` here, maybe we copy that too
+decSo False = No $ \x => case x : So False of ()
+
+eqToSo : ∀ b. b ≡ True → So b
+eqToSo Refl = Oh
+
+soToEq : ∀ b. So b → b ≡ True
+soToEq Oh = Refl
+
+soToNotSoNot : ∀ b. So b → ¬ (So (not b))
+soToNotSoNot Oh = \ x => case x of ()
+
+soNotToNotSo : ∀ b. So (not b) → ¬ So b
+soNotToNotSo = flip soToNotSoNot
+
+soAnd : {a : Bool} {0 b : Bool} → So (a && b) → (So a × So b)
+soAnd {a} {b} soab = helper a (choose a) soab
+  where
+    -- emulate `with`
+    helper : (a : Bool) → Either (So a) (So (not a)) → So (a && b) → So a × So b
+    helper True (Left Oh) soab = (Oh , soab)
+    helper False (Right Oh) ()
+    helper False (Left ()) soab
+    helper True (Right ()) soab
+
+andSo : ∀ a b. So a × So b → So (a && b)
+andSo (Oh , Oh) = Oh
+
+soOr : ∀ b. (a : Bool) → So (a || b) → Either (So a) (So b)
+soOr {b} a soab = helper a (choose a) soab
+  where
+    -- emulate `with`
+    helper : (a : Bool) → Either (So a) (So (not a)) → So (a || b) → Either (So a) (So b)
+    helper False (Left ()) soab
+    helper False (Right Oh) soab = Right soab
+    helper True (Left Oh) soab = Left Oh
+    helper True (Right ()) soab
+
+orTrueTrue : (a : _) → a || True ≡ True
+orTrueTrue False = Refl
+orTrueTrue True = Refl
+
+orSo : ∀ b. {a : _} → Either (So a) (So b) → So (a || b)
+orSo (Left Oh) = Oh
+orSo {_} {a} (Right Oh) = rewrite orTrueTrue a in Oh
+
