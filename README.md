@@ -1,30 +1,49 @@
 
 # Newt
 
-Newt is a dependently typed programming language that compiles to javascript. It is
-my first attempt to write a dependent typed language. It is inspired by Idris,
-Elaboration Zoo, pi-forall, and other tutorials.
+Newt is a self hosted, dependently typed programming language that compiles to javascript or scheme. It is
+my first attempt to write a programming language.
 
-It has inductive types, dependent pattern matching, a typeclass-like mechanism, compiles
-to javascript, and is now written in itself. There is a browser playground and vscode extension.
+The design is heavily informed by Idris and Andras Kovács' Elaboration Zoo. 
 
-The web playground can be at https://dunhamsteve.github.io/newt. The top left corner
-has a dropdown with some sample code, including `newt` itself.
+The theory is MLTT with an erased modality:
 
+- Type in type
+- Inductive types with dependent pattern matching
+- Implicits solved by pattern unification
+- An erased modality based on "[Type Theory with Erasure](https://arxiv.org/abs/2605.00655)" by Constatine Theocharis and Edwin Brady.
+
+Features include:
+
+- Typeclass-like mechanism based on auto implicits (similar to Idris)
+- LSP server
+- [A web playground](https://dunhamsteve.github.io/newt)
+- Compiles to javascript or chez scheme
+- Deriving mechanism for `Show`, `Eq`, and `Ord`.
+- Optimization of some inductive types:
+  - Nat-shaped and enum shaped types (after erasure) become numbers at runtime
+  - Newtype-shaped types are unwrapped
+  - cons-cell shaped types become cons cells
+- Agda-like mixfix notation
+- Automatic insertion of delay and force for `Lazy x` types
+ 
 ## Sample code
 
-- [`src`](src) contains a copy of newt written in newt
-- [`playground/samples`](playground/samples) contains miscellaneous samples from the web playground
-- [`aoc2024`](aoc2024) contains solutions for 2024 Advent of Code in newt
-- [`tests`](tests) contains test cases
+- [src](src) contains a copy of newt written in newt
+- [playground/samples](playground/samples) contains miscellaneous samples from the web playground
+- [aoc2024](aoc2024) contains solutions for 2024 Advent of Code in newt, the first code I wrote in Newt
+- [tests](tests) contains test cases
+- [todomvc](todomvc) Contains a TodoMVC example with a small Elm-like framework that I called "spruce"
 
 ## Building
 
-The `Makefile` will build builds `./newt.js`. There is a bootstrap version of newt in `bootstrap/newt.js`.
+The command `make newt` will compile `./build/newt.js` using a bootstrap copy in the `bootstrap` directory. A second stage can be run with `make newt2`, compiling newt with `build/newt.js`. And a third stage with `make newt3`.
 
-Newt can also be built by running `node bootstrap/newt.js src/Main.newt -o newt.js`.
+The `make lsp` command will create `newt-vscode-lsp/dist/lsp.js`, which is the LSP server for newt. 
 
-The source for the vscode extension is found in `newt-vscode`. Running `make vscode` will build and install it. The extension expects `newt.js` to exist in the workspace. And `make test` will run a few black box tests. The tests have an expected succesful output in a `.golden` file or expected failure output in a `.fail` file.
+The source for a vscode extension is found in `newt-vscode-lsp`. Running `make vscode` will build and install it.  It embeds the LSP.
+
+Tests cane be run with `make test`.  The tests have an expected succesful output in a `.golden` file or expected failure output in a `.fail` file.
 
 ## Playground
 
@@ -40,48 +59,42 @@ The web playground is found in the `playground` directory. It uses the original 
 
 I'm doing Type in Type for now.
 
-The type checking and implicits are based on elaboration zoo. I'm using normalization
-by evaluation with closure objects rather than HOAS.  When going under binders in the
-typechecking, I follow Kovács example and place a `VVar` into the environment instead of
-doing `subst`.
+The parsing is done with a combinator parser, with mixfix handled by a variation on pratt parsing. I parse and process one level declaration at a time for error recovery.
 
-The raw syntax is `Raw`. This is elaborated to `Tm`. There is a top level context and a
-context during checking. The top level context uses names, and type checking uses deBruijn
-indices for `Tm` and levels for `Val`.  For compilation, this is converted to `CExp`, which works out how arity and closures will work, and then into `JSExp` which is javascript AST.
+The raw syntax is `Raw`. This is elaborated to `Tm`. There is a top level `TopContext` and a local `Context` that is used during elaboration. The top level context uses names, and type checking uses deBruijn indices for `Tm` and levels for `Val`. 
 
-I have `Let` in the core language. Partly because I'd like this to make it into javascript (only compute once), but also because it's being leveraged by the casetree stuff. The `where` clauses are turned into `LetRec` and locally defined functions, so I'm punting the lambda-lifting to javascript for now.
+For compilation:
 
-`Case` is in the core language `Tm` and it can appear anywhere in the syntax tree.
+- lambdas from `where` clauses are lifted to top level 
+- `Tm` is converted to `CExp`. I uncurry top level functions and remove erased values at this time. 
+- Mutual tail calls are turned into `while` loops
+- The `CExp` are turned into `JSExp` which is javascript AST.
 
-## Case Tree
+## Case Tree Building
 
-This is inspired by Jesper Cockx "Elaborating Dependent (Co)pattern Matching". I've left off codata for now, and I'm trying to do indexes on the types rather than having explicit equalities as arguments. I've also added matching on primitives, which require a default case. And when matching on inductive types, I collect the unmentioned, but relevant constructors into a single default case. This greatly improved performance and reduced the size of the emitted code.
+Case tree building is inspired by Jesper Cockx "Elaborating Dependent (Co)pattern Matching" with some changes:
 
-
-I'm essentially putting the constraints into the environment like `let`. This is a problem when stuff is already in `Val` form. Substitution into types in the context is done via quote/eval. I plan to revisit this.
-
-## Evaluation
-
-Following kovacs, I'm putting `VVar` into context env when I go under binders in type-checking. This avoids substitution.
+- Indexes on the inductive types instead of matching on equalities
+- Support for literals (which must have a default clause)
+- Unmentioned constructors that covered by a default clause are processed at once
+- A hack for substitution that updates the environment and leverages NbE. (Turning a bind into a define.)
 
 ## Autos
 
-Auto implicits are denoted by double braces `{{}}`.  They are solved by searching for functions that return a type heading by the same type constructor and have only implicit and auto implicit arguments. It tries to solve the implicit with each candidate by checking it against the type, allowing one level of constraint to be checked. If exactly one works, it will take that as a solution and proceed.
+Auto implicits are denoted by double braces `{{}}`.  They are solved by searching for hinted functions that return a type headed by the same type constructor and have only implicit and auto implicit arguments. It tries to solve the implicit with each candidate by checking it against the type, allowing one level of constraint to be checked. If exactly one works, it will take that as a solution and proceed.
 
-Otherwise, we rarely solve the type because it contains metas with constraints that don't work with pattern unification (they have extra arguments).  I stop at one constraint to try to handle cases where a type mismatch gets turned into an auto failing to be solved.
+I stop at one constraint to try to reduce cases where a type mismatch gets turned into an auto failing to be solved.
 
 The sugar for `do` blocks uses the `>>=` operator, which is defined on the `Monad` interface in the `Prelude`.
 
 ## References
 
-"Elaborating Dependent (Co)pattern Matching" by Jesper Cockx and Andreas Abel describes building case trees. Section 5.2 describes the algorithm.
+"Elaboration Zoo" by András Kovács was my primary resource for typechecking and elaboration. In particular pattern unification and handling of implicits is based on it.
+
+"Elaborating Dependent (Co)pattern Matching" by Jesper Cockx and Andreas Abel describes elaborating case trees. Section 5.2 describes the algorithm.
 
 "A prettier printer" by Philip Wadler was the basis of the pretty printer.
 
-"Elaboration Zoo" by András Kovács was my primary resource for typechecking and elaboration. In particular pattern unification and handling of implicits is based on it.
+"[Type Theory with Erasure](https://arxiv.org/abs/2605.00655)" by Constatine Theocharis and Edwin Brady. I followed the "implicit" sample implementation for erasure. My original erasure implementation was somewhat ad-hoc and not integrated with type-checking.
 
-"[Type Theory with Erasure](https://arxiv.org/abs/2605.00655)" by Constatine Theocharis and Edwin Brady. I followed the "implicit" sample implementation for a later version of Erasure. The original implementation was somewhat ad-hoc and not integrated with type-checking.
-
-
-
-There were many other resources and papers that I used to learn how dependent typed languages are built.
+There were many other resources and papers that I used to learn how dependent typed languages are built, but a lot of my knowledge came from making bug fixes and improvements to Idris.

@@ -1,1 +1,4 @@
+# If I put agda, I get highlighting on github and codeberg
+# If I put newt, codeberg will count it as newt in the histogram
 *.newt linguist-language=agda linguist-detectable
+bootstrap/*.js linguist-generated

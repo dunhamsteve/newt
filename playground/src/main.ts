@@ -172,7 +172,7 @@ const state = {
   viMode: signal(false),
   // this should go away and work off of filename
   markdown: signal(false),
-  selected: signal(localStorage.tab ?? RESULTS),
+  selected: signal(localStorage.tab ?? HELP),
   diags: signal<Diag[]>([]),
 };
 
