@@ -79,6 +79,13 @@ updateDef name fc ty def = do
     | Nothing => error fc "\{show name} not declared"
   modifyTop { currentMod $= { modDefs := updateMap name (MkEntry fc' q name ty def flags) top.currentMod.modDefs } }
 
+setMetaMode : MetaMode → M Unit
+-- ideally we would support dotted paths like currentMod.metaCtx.mcmode := CheckFirst
+setMetaMode mcmode = modifyTop { currentMod $= {modMetaCtx $= {mcmode := mcmode} } }
+
+setMetaContext : MetaContext → M Unit
+setMetaContext mc = modifyTop { currentMod $= { modMetaCtx := mc }}
+
 typeName : Tm → Maybe QName
 typeName (Pi fc (BI _ nm Explicit rig t) u) = Nothing
 typeName (Pi fc (BI _ name icit rig t) u) = typeName u

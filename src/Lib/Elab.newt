@@ -15,8 +15,8 @@ import Lib.Syntax
 import Lib.Types
 import Lib.TermUtil
 
-vprint : Context -> Val -> M String
-vprint ctx v = do
+printVal : Context -> Val -> M String
+printVal ctx v = do
   tm <- quote ctx.lvl v
   pure $ render 90 $ pprint (names ctx) tm
 
@@ -127,12 +127,6 @@ isCandidate (VRef _ nm _) (Ref fc nm') = nm == nm'
 isCandidate ty (App fc t u q) = isCandidate ty t
 isCandidate _ _ = False
 
-setMetaMode : MetaMode → M Unit
--- ideally we would support dotted paths like currentMod.metaCtx.mcmode := CheckFirst
-setMetaMode mcmode = modifyTop { currentMod $= {modMetaCtx $= {mcmode := mcmode} } }
-
-setMetaContext : MetaContext → M Unit
-setMetaContext mc = modifyTop { currentMod $= { modMetaCtx := mc }}
 
 findMatches : Context -> Val -> List (QName × Tm) -> M (List QName)
 findMatches ctx ty Nil = pure Nil
@@ -575,6 +569,7 @@ unify env mode res' t u = do
               _ => error fc "vref mismatch \{show t'} =?= \{show u'}"
             _ => throwError $ Postpone fc "postponed ref/ref"
       where
+        -- TODO - flag the Ref to save a lookup
         isConstr : Maybe TopEntry → Bool
         isConstr (Just (MkEntry fc quant name type (DCon _ _ _ _) eflags)) = True
         isConstr (Just (MkEntry fc quant name type (TCon _ _) eflags)) = True
@@ -860,7 +855,7 @@ getConstructors ctx scfc (VRef fc nm _) = do
         _ => error scfc "Not a type constructor: \{show nm}"
 
 getConstructors ctx scfc tm = do
-  tms <- vprint ctx tm
+  tms <- printVal ctx tm
   error scfc "Can't split - not VRef: \{tms}"
 
 mapFstM : ∀ a b c. (a → M c) → SnocList (a × b) → M $ SnocList (c × b)
@@ -1565,10 +1560,10 @@ showDef ctx names n v@(VVar _ nm n' Lin) =  if n == n'
   then pure ""
   else do
     -- REVIEW - was using names, is it ok to pull from the context?
-    vv <- vprint ctx v
+    vv <- printVal ctx v
     pure "= \{vv}"
 showDef ctx names n v = do
-  vv <- vprint ctx v
+  vv <- printVal ctx v
   pure "= \{vv}"
 
 -- desugar do
