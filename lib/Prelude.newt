@@ -365,8 +365,6 @@ instance Monad IO where
     MkIORes a w => mab a w
   return = MkIORes
 
-bindList : ∀ a b. List a → (a → List b) → List b
-
 -- Tail recursive, but may be hard to write proofs?
 instance ∀ a. Concat (List a) where
   xs ++ ys = go (reverse xs) ys

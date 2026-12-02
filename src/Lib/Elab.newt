@@ -79,7 +79,7 @@ getTMetas _ = Nil
 
 -- get metas referenced in a value
 getMetas : Val → List QName
-getMetas (VMeta _ ix _ sp) = [ix]
+getMetas (VMeta _ ix _ sp) = ix :: (join $ map (getMetas ∘ fst) (sp <>> Nil))
 getMetas (VVar _ nm k sp) = join $ map (getMetas ∘ fst) (sp <>> Nil)
 getMetas (VRef _ nm sp) = join $ map (getMetas ∘ fst) (sp <>> Nil)
 getMetas (VPi _ (BI _ _ _ _ a) (MkClosure _ b)) = getMetas a ++ getTMetas b
