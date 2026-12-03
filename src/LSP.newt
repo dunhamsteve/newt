@@ -225,7 +225,7 @@ errorToDiag err = do
 errorToDiag (Postpone fc qn msg) = errorToDiag $ E fc "Postpone \{show qn} \{msg}"
 
 warningToDiag : TypeInfo → Json
-warningToDiag (MkTypeInfo fc nm _ _ _) = JsonObj
+warningToDiag (MkTypeInfo fc nm _ _ _ _) = JsonObj
   $ ("severity", JsonInt 2)
   :: ("range", fcToRange fc)
   :: ("message", JsonStr "Unused name \{show nm}")
@@ -304,6 +304,32 @@ findReferences fn row col = wrapper fn
     pure $ JsonArray $ map fcToLocation res)
   (\ err => pure $ jsonToJObject $ JsonNull)
 
+semanticTokens : String → JSObject
+semanticTokens uri = wrapper uri
+  (do
+    top <- getTop
+    let infos = mapMaybe maybeToken $ top.currentMod.modTypes
+    return $ JsonArray infos)
+    (\err => do
+      putStrLn "ERROR \{show err}"
+      pure $ jsonToJObject $ JsonArray [])
+  where
+    tokType : SemanticType → Int
+    tokType SemFunc = 0
+    tokType SemVar = 1
+    tokType SemType = 2
+    tokType SemNone = -1
+
+    maybeToken : TypeInfo → Maybe Json
+    maybeToken (MkTypeInfo fc@(MkFC _ (MkBounds startLine startCol endLine endCol)) nm _ _ fc' SemNone) = Nothing
+    maybeToken (MkTypeInfo fc@(MkFC _ (MkBounds startLine startCol endLine endCol)) nm _ _ fc' type) = if internalName nm then Nothing else
+      Just $ JsonObj [
+       ("line", JsonInt startLine),
+       ("char", JsonInt startCol),
+       ("length", JsonInt $ endCol - startCol),
+       ("type", JsonInt (tokType type)),
+       ("modifier", JsonInt 1)]
+
 -- https://microsoft.github.io/language-server-protocol/specifications/lsp/3.18/specification/#textDocument_rename
 -- result: WorkspaceEdit | null
 -- error: code/message
@@ -381,4 +407,4 @@ compileToScheme fn = unsafePerformIO $ do
   modifyIORef state { topContext := top }
   pure $ js_castStr src
 
-#export updateFile checkFile hoverInfo codeActionInfo compileJS docSymbols compileToScheme prepareRename lspRename findReferences completions
+#export updateFile checkFile hoverInfo codeActionInfo compileJS docSymbols compileToScheme prepareRename lspRename findReferences completions semanticTokens

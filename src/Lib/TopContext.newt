@@ -111,8 +111,8 @@ addError err = modifyTop { currentMod $= { modErrors $= (err ::) } }
 addInfo : EditorInfo → M Unit
 addInfo info = modifyTop { currentMod $= {modInfos $= (info ::) } }
 
-addTypeInfo : FC → String → Context → Val → FC → M Unit
-addTypeInfo fc nm ctx ty rfc = modifyTop { currentMod $= { modTypes $= (MkTypeInfo fc nm ctx ty rfc ::) } }
+addTypeInfo : FC → String → Context → Val → FC → SemanticType → M Unit
+addTypeInfo fc nm ctx ty rfc sem = modifyTop { currentMod $= { modTypes $= (MkTypeInfo fc nm ctx ty rfc sem ::) } }
 
 -- temporary? used in derive for now
 freshName : String → M String

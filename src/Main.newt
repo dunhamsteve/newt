@@ -209,7 +209,7 @@ runString line = do
 -- It's fairly naive and simply checks if the length of the FC matches the name
 checkNames : List TypeInfo → M Unit
 checkNames Nil = pure MkUnit
-checkNames (MkTypeInfo fc nm env ty sfc  :: xs) =
+checkNames (MkTypeInfo fc nm env ty sfc _ :: xs) =
  if isPrefixOf "$" nm || isPrefixOf "f$" nm then checkNames xs
   else do
     when (fc.bnds.endCol - fc.bnds.startCol /= slen nm) $

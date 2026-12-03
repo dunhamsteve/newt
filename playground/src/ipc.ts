@@ -1,37 +1,8 @@
 
 //// Copy of LSP types
 
-export interface Location { uri: string; range: Range; }
-export interface Position { line: number; character: number; }
-export interface Range { start: Position; end: Position; }
-export interface HoverResult { info: string; location: Location; }
-export interface TextEdit { range: Range; newText: string; }
-export type DiagnosticSeverity = 1 | 2 | 3 | 4
-export interface DiagnosticRelatedInformation { location: Location; message: string; }
-export interface Diagnostic {
-  range: Range
-  message: string
-  severity?: DiagnosticSeverity
-  source?: string
-  // we don't emit this yet, but I think we will
-  relatedInformation?: DiagnosticRelatedInformation[]
-}
+import { BuildResult, CodeAction, HoverResult, WorkspaceEdit } from "./newt";
 
-export interface WorkspaceEdit {
-  changes?: {
-    [uri: string]: TextEdit[];
-  }
-}
-
-export interface CodeAction {
-  title: string;
-  edit?: WorkspaceEdit;
-}
-
-export interface BuildResult {
-  diags: Diagnostic[]
-  output: string
-}
 
 //// IPC Thinger
 

@@ -13,3 +13,13 @@ export function LSP_lspRename(uri: string, row: number, col: number, newName: st
 export function LSP_prepareRename(uri: string, row: number, col: number): Range | null
 export function LSP_findReferences(uri: string, row: number, col: number): Location[] | null
 export function LSP_completions(uri: string, row: number, col: number): CompletionItem[] | null
+export interface Token {
+  line: number
+  char: number
+  length: number
+  type: number
+  modifier: number
+}
+
+export function LSP_semanticTokens(uri: string): Token[]
+

@@ -99,7 +99,7 @@ processTypeSig ns fc q fcnames tm = do
   for_ fcnames $ \case
     (fc,nm) => do
       setDef (QN ns nm) fc q ty Axiom Nil
-      addTypeInfo fc nm (mkCtx fc Zero)  vty fc
+      addTypeInfo fc nm (mkCtx fc Zero)  vty fc SemFunc
 
 processPrimType : String → FC → Name → Maybe Raw → M Unit
 processPrimType ns fc nm ty = do

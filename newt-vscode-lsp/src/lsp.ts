@@ -13,6 +13,7 @@ import {
   LSP_lspRename,
   LSP_findReferences,
   LSP_completions,
+  LSP_semanticTokens,
 } from "./newt.js";
 
 import {
@@ -24,6 +25,7 @@ import {
   InitializeResult,
   TextDocumentSyncKind,
   Location,
+  SemanticTokensBuilder,
   TextDocumentIdentifier,
 } from "vscode-languageserver/node";
 import fs from "node:fs";
@@ -152,6 +154,24 @@ connection.onCodeAction(({ textDocument, range }) => {
   return actions;
 });
 
+connection.languages.semanticTokens.on((params) => {
+  const uri = params.textDocument.uri
+  // This build the compact data format used on the wire
+  // TODO - maybe push this down into newt for efficiency
+  const builder = new SemanticTokensBuilder()
+  try {
+    const tokens = LSP_semanticTokens(uri)
+    tokens.sort((a,b) => a.line == b.line ? a.char - b.char : a.line - b.line)
+    console.log('got tokens', tokens)
+    for (let tok of tokens) {
+      builder.push(tok.line, tok.char, tok.length, tok.type, tok.modifier)
+    }
+  } catch (e) {
+    console.error('error in semanticTokens', e)
+  }
+  return builder.build()
+})
+
 connection.onDocumentSymbol((params) => {
   try {
     const uri = params.textDocument.uri;
@@ -163,7 +183,7 @@ connection.onDocumentSymbol((params) => {
   }
 });
 
-connection.onCompletion(({textDocument, position: {line, character}}) => {
+connection.onCompletion(({ textDocument, position: { line, character } }) => {
   try {
     const completions = LSP_completions(textDocument.uri, line, character)
     console.log("COMPLETIONS is", JSON.stringify(completions, null, "  "))
@@ -172,6 +192,9 @@ connection.onCompletion(({textDocument, position: {line, character}}) => {
     console.error("ERROR in onCompletion", e)
   }
 })
+
+const tokenTypes = ["function", "variable", "type", "parameter"]
+const tokenModifiers = ["declaration", "definition"]
 
 let showWarnings = true
 connection.onInitialize((_params: InitializeParams): InitializeResult => {
@@ -182,12 +205,13 @@ connection.onInitialize((_params: InitializeParams): InitializeResult => {
       hoverProvider: true,
       definitionProvider: true,
       codeActionProvider: true,
-      completionProvider: { },
+      completionProvider: {},
       referencesProvider: true,
       renameProvider: { prepareProvider: true },
       documentSymbolProvider: true,
-  },
-})
+      semanticTokensProvider: { legend: { tokenTypes, tokenModifiers }, full: true },
+    }
+  })
 });
 
 function writeCache(fn: string, content: string) {
@@ -197,7 +221,7 @@ function writeCache(fn: string, content: string) {
   const fname = path.join(dname, fn);
   try {
     fs.mkdirSync(dname, { recursive: true });
-  } catch (e) {}
+  } catch (e) { }
   try {
     fs.writeFileSync(fname, content, "utf8");
   } catch (e) {

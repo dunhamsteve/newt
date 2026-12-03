@@ -1252,7 +1252,7 @@ makeClause (lhs, rhs) = do
   pure $ MkClause (getFC lhs) Nil pats rhs
 
 registerClause : FC → Context → Val → Raw → M Unit
-registerClause rfc ctx ty (RVar fc nm) = addTypeInfo fc nm ctx ty rfc
+registerClause rfc ctx ty (RVar fc nm) = addTypeInfo fc nm ctx ty rfc SemFunc
 registerClause rfc ctx ty (RApp fc t u icit) = registerClause rfc ctx ty t
 registerClause rfc _ _ _ = pure MkUnit
 
@@ -1293,12 +1293,12 @@ checkDone fc ctx Nil (Just body) ty = do
 checkDone fc ctx (PC q x (PatWild pvfc icit) :: xs) body ty = do
   scty <- levelType ctx x
   addInfo $ CaseSplit pvfc ctx x scty
-  addTypeInfo pvfc "_" ctx scty pvfc
+  addTypeInfo pvfc "_" ctx scty pvfc SemNone
   checkDone fc ctx xs body ty
 checkDone fc ctx (PC q nm (PatVar pvfc _ nm') :: xs) body ty = do
   scty <- levelType ctx nm
   addInfo $ CaseSplit pvfc ctx nm scty
-  addTypeInfo pvfc nm' ctx scty pvfc
+  addTypeInfo pvfc nm' ctx scty pvfc SemVar
 
   let ctx = the Context { types $= rename (lvl2ix ctx.lvl nm) } ctx
   checkDone fc ctx xs body ty
@@ -1625,7 +1625,7 @@ checkWhere ctx decls body ty = do
   vty <- eval ctx.env funTy
   -- add TypeInfo for clauses
   traverse_ (registerClause nfc ctx vty) $ map fst clauses
-  addTypeInfo nfc name ctx vty nfc
+  addTypeInfo nfc name ctx vty nfc SemFunc
   debug "\{name} vty is \{show vty}"
   let ctx' = extend ctx (BI nfc name Explicit Many vty)
   tm <- buildTree (enterMarker' q $ withPos ctx' defFC) (MkProb clauses' vty)
@@ -1791,7 +1791,7 @@ check ctx tm ty = do
                 -- we don't have surface syntax to put quantity on the lambda
                 -- For now, pull it off of the type
                 let var = VVar fc nm ctx.lvl Lin
-                addTypeInfo nmfc nm ctx a nmfc
+                addTypeInfo nmfc nm ctx a nmfc SemVar
                 -- if the user provided a type, do a conversion check
                 case mty of
                   Just a' => do
@@ -1817,7 +1817,7 @@ check ctx tm ty = do
         let ctx' = extend ctx (BI fc nm icit quant a)
         b <- MkClosure ctx.env <$> freshMeta (enterMarker ctx') fc (VU emptyFC) Normal
         unifyCatch fc ctx tty (VPi fc (BI nmFC "_" icit quant a) b)
-        addTypeInfo nmFC nm ctx a nmFC
+        addTypeInfo nmFC nm ctx a nmFC SemVar
         let var = VVar fc nm ctx.lvl Lin
         ty' <- b $$ var
         tm' <- check ctx' tm ty'
@@ -1832,7 +1832,7 @@ check ctx tm ty = do
       vty <- eval ctx.env ty'
       v' <- check ctx v vty
       vv <- eval ctx.env v'
-      addTypeInfo fc nm ctx vty fc
+      addTypeInfo fc nm ctx vty fc SemVar
       -- TODO allow rig on Let (here and check -> checkIn above)
       let ctx' = define ctx (BI fc nm Explicit Many vty) vv
       sc' <- check ctx' sc rty
@@ -1888,7 +1888,7 @@ infer ctx (RVar fc nm) = go 0 ctx.types
           debug "lookup \{show name} as \{show def}"
           checkMarker fc ctx.marker q $ E fc "Erased name \{show nm} used in unerased context"
           vty <- eval Nil ty
-          addTypeInfo fc nm ctx vty vfc
+          addTypeInfo fc nm ctx vty vfc SemNone
           pure (Ref fc name, vty)
         -- Can we soften this without introducing a meta for the type
         -- a meta might be additional errors, but also could lead to narrowing of possible names...
@@ -1905,7 +1905,7 @@ infer ctx (RVar fc nm) = go 0 ctx.types
       if x == nm
       then do
         checkMarker fc ctx.marker q $ E fc "Erased value '\{show x}' used in unerased context"
-        addTypeInfo fc nm ctx ty vfc
+        addTypeInfo fc nm ctx ty vfc SemNone
         pure (Bnd fc i, ty)
       else go (i + 1) xs
 
@@ -1951,13 +1951,13 @@ infer ctx (RPi fc info@(BI nmfc nm icit quant ty) ty2) = do
   ty' <- checkIn ctx Zero ty (VU fc)
   vty' <- eval ctx.env ty'
   -- don't register nameless args
-  if nm /= "_" then addTypeInfo nmfc nm ctx vty' nmfc
+  if nm /= "_" then addTypeInfo nmfc nm ctx vty' nmfc SemVar
   ty2' <- checkIn (extend ctx (const vty' <$> info)) Zero ty2 (VU fc)
   pure (Pi fc (const ty' <$> info) ty2', (VU fc))
 infer ctx (RLet fc nm ty v sc) = do
   ty' <- checkIn ctx Zero ty (VU emptyFC)
   vty <- eval ctx.env ty'
-  addTypeInfo fc nm ctx vty fc
+  addTypeInfo fc nm ctx vty fc SemVar
   v' <- check ctx v vty
   vv <- eval ctx.env v'
   -- TODO allow rig on let (what use case?)
@@ -1967,7 +1967,7 @@ infer ctx (RLet fc nm ty v sc) = do
 
 infer ctx (RLam fc (BI nmfc nm icit quant mty) tm) = do
   a <- maybeType nmfc ctx mty
-  addTypeInfo nmfc nm ctx a nmfc
+  addTypeInfo nmfc nm ctx a nmfc SemVar
   let info = (BI nmfc nm icit quant a)
   let ctx' = extend ctx info
   (tm', b) <- infer ctx' tm

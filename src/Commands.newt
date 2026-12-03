@@ -65,7 +65,7 @@ data HoverInfo = NoHoverInfo | NeedCheck | HasHover FC String
 
 checkMod : Int → Int → List TypeInfo → Maybe TypeInfo
 checkMod _ _ Nil = Nothing
-checkMod row col (info@(MkTypeInfo fc nm env vty fc') :: xs) =
+checkMod row col (info@(MkTypeInfo fc nm env vty fc' _) :: xs) =
   if posInFC row col fc
   -- try to skip the $_ from do desugaring - might want virtual FC
   then case internalName nm of
@@ -79,13 +79,13 @@ getReferences row col = do
     top <- getTop
     case checkMod row col top.currentMod.modTypes of
       Nothing => pure Nothing
-      Just (MkTypeInfo fc nm env vty fc') => do
+      Just (MkTypeInfo fc nm env vty fc' _) => do
         let typeInfos = map (.modTypes) $ listValues $ top.modules
         let fcs = map getFC $ join $ map (filter (isMatch fc')) typeInfos
         pure $ Just fcs
     where
       isMatch : FC → TypeInfo → Bool
-      isMatch fc (MkTypeInfo _ _ _ _ fc') = fc == fc'
+      isMatch fc (MkTypeInfo _ _ _ _ fc' _) = fc == fc'
 
 getHoverInfo : FileSource → String → Int → Int → M HoverInfo
 getHoverInfo repo modns row col = do
@@ -96,7 +96,7 @@ getHoverInfo repo modns row col = do
 
     -- check type at point info in module
     let (Nothing) = checkMod row col mod.modTypes
-      | Just (MkTypeInfo fc nm ctx vty fc') => do
+      | Just (MkTypeInfo fc nm ctx vty fc' _) => do
         ty <- quote (length' ctx.env) vty
         ty <- nf ctx.env ty
         pure $ HasHover fc' "\{nm} : \{rpprint ctx.names ty}"
@@ -111,7 +111,7 @@ getHoverInfo repo modns row col = do
       | Right ((MkImport _ (fc, nm)), _, _) => do
         -- HACK find anything in the module and pull the filename off of it
         let (Just target) = lookupMap' nm top.modules | _ => pure NoHoverInfo
-        let ((MkTypeInfo fc _ _ _ _) :: _) = target.modTypes | _ => pure NoHoverInfo
+        let ((MkTypeInfo fc _ _ _ _ _) :: _) = target.modTypes | _ => pure NoHoverInfo
         let fc = MkFC fc.file (MkBounds 0 0 0 0)
         pure $ HasHover fc "module \{nm}"
     putStrLn "Hover name is \{show name}"
@@ -160,13 +160,13 @@ getUnused = do
 
   where
     addDef : SortedMap FC TypeInfo → TypeInfo → SortedMap FC TypeInfo
-    addDef map info@(MkTypeInfo fc nm _ _ fc') =
+    addDef map info@(MkTypeInfo fc nm _ _ fc' _) =
       -- TODO filter out globals instead of column 0, to catch DCon, etc
       if fc == fc' && fc.bnds.startCol /= 0 && not (internalName nm) && nm /= "_"
       then updateMap fc info map else map
 
     removeDef : SortedMap FC TypeInfo → TypeInfo → SortedMap FC TypeInfo
-    removeDef map (MkTypeInfo fc _ _ _ fc') = if fc /= fc'
+    removeDef map (MkTypeInfo fc _ _ _ fc' _) = if fc /= fc'
       then deleteMap fc' map
       else map
 
@@ -328,14 +328,14 @@ getCaseSplit row col fc@(MkFC uri (MkBounds sr sc er ec)) ctx nm scty = do
   -- TODO if constructor is not in scope, add import too.
   pure [CaseSplitAction edits]
 
-
+derive Show SemanticType
 derive Show TypeInfo
 
 -- Return a list of all FC that are the same name (in scope)
 -- The first entry should be at row/col
 getRenameInfo : ModContext → Int → Int → M (List FC)
 getRenameInfo ctx row col = do
-  let (Just $ MkTypeInfo fc nm _ _ root) = checkMod row col ctx.modTypes
+  let (Just $ MkTypeInfo fc nm _ _ root _) = checkMod row col ctx.modTypes
     | _ => pure []
   let infos = filter ((root ==) ∘ sourceFC) ctx.modTypes
   let (False) = any (mismatch nm) infos
@@ -347,13 +347,13 @@ getRenameInfo ctx row col = do
 
   where
     getFC : TypeInfo → FC
-    getFC (MkTypeInfo fc _ _ _ _) = fc
+    getFC (MkTypeInfo fc _ _ _ _ _) = fc
 
     sourceFC : TypeInfo → FC
-    sourceFC (MkTypeInfo _ _ _ _ root) = root
+    sourceFC (MkTypeInfo _ _ _ _ root _) = root
 
     mismatch : String → TypeInfo → Bool
-    mismatch nm (MkTypeInfo fc nm' _ _ _) =  nm /= nm'
+    mismatch nm (MkTypeInfo fc nm' _ _ _ _) =  nm /= nm'
 
 getHole : ModContext → Int → Int → Maybe MetaEntry
 getHole mod row col =

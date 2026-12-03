@@ -379,11 +379,13 @@ data EditorInfo
   | ExpandDerive FC Raw
   | ExpandUpdate FC Raw
 
+data SemanticType = SemFunc | SemVar | SemType | SemNone
+
 -- that last one is the definition FC
-data TypeInfo = MkTypeInfo FC String Context Val FC
+data TypeInfo = MkTypeInfo FC String Context Val FC SemanticType
 
 instance HasFC TypeInfo where
-  getFC (MkTypeInfo fc _ _ _ _) = fc
+  getFC (MkTypeInfo fc _ _ _ _ _) = fc
 
 record ModContext where
   constructor MkModCtx
