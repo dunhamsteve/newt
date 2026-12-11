@@ -17,9 +17,11 @@ A poorly maintained list of todo items, as ideas for what to work on next.
   - `instance (∀ a. {{Show a}} → Show (BindInfo a))`
 - [x] Add rename to playground
 - [x] Add test for literate newt
+- [x] Allow fully qualfied names in surface syntax
 - [ ] Build single name map on import
   - Check performance - cost to build the map vs not walking $n$ maps
   - This will likely be needed for qualified / partial imports
+  - Might help performance if we decide to check for ambiguous names (+200ms at the moment)
 - [ ] Add `public` keyword for exported declarations
 - [ ] use a worker for lsp to accumulate / debounce requests while newt is processing the previous one.
 - [ ] need something better than "Error in import Foo" for module not found at all

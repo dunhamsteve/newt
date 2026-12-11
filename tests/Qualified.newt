@@ -1,0 +1,20 @@
+module Qualified
+
+import Prelude
+
+-- Various tests for qualified names
+
+data Nat = S Nat | Z
+
+plus : Prelude.Nat → Prelude.Nat → Prelude.Nat
+plus Prelude.Z m = m
+plus (Prelude.S n) m = Prelude.S (plus n m)
+
+foo : Nat → Prelude.Nat
+foo Z = Prelude.Z
+foo (S k) = Prelude.S (foo k)
+
+instance Cast Nat Prelude.Nat where
+  cast Z = Prelude.Z
+  cast (S k) = Prelude.S (cast k)
+

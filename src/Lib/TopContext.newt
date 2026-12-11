@@ -10,6 +10,7 @@ import Lib.Types
 
 -- TODO move the def in here (along with M) or merge this into types
 -- The Monad can be its own file if we pull all of the monad update functions there.
+-- also give this a less clashy name - maybe when we have full project rename
 
 lookup : QName -> TopContext -> Maybe TopEntry
 lookup qn@(QN ns nm) top =
@@ -23,7 +24,7 @@ lookupImported : String → TopContext -> List TopEntry
 lookupImported raw top =
   mapMaybe (flip lookup top) $ (QN top.currentMod.modName raw) :: map (flip QN raw) top.currentMod.modDeps
 
--- For repl / out of scope errors
+-- For repl / out of scope errors, only sees transitive dependencies
 lookupAll : String → TopContext -> List TopEntry
 lookupAll raw top =
   mapMaybe (flip lookup top) $ (QN top.currentMod.modName raw) :: map (flip QN raw) (map fst $ toList top.modules)

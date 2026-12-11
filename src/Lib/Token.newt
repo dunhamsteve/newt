@@ -6,6 +6,7 @@ import Lib.Common
 data Kind
   = Ident
   | UIdent
+  | NSPrefix
   | Keyword
   | MixFix
   | Number

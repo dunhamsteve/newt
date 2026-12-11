@@ -125,9 +125,6 @@ rawTokenise ts@(TS sl sc toks chars) = case chars of
     isIdent : Char -> Bool
     isIdent c = not (isSpace c || elem c standalone)
 
-    isUIdent : Char -> Bool
-    isUIdent c = isIdent c || c == '.'
-
     doBacktick : TState -> SnocList Char -> Either Error TState
     doBacktick (TS l c toks Nil) acc = Left $ E (MkFC "" (MkBounds l c l c)) "EOF in backtick string"
     doBacktick (TS el ec toks ('`' :: cs)) acc =
@@ -159,7 +156,14 @@ rawTokenise ts@(TS sl sc toks chars) = case chars of
       then doRest (TS l (c + 1) toks cs) kind pred (acc :< ch)
       else
         let kind = if snocelem '_' acc then MixFix else kind in
-        rawTokenise (TS l c (toks :< mktok True l (c - 1) kind (pack $ acc <>> Nil)) (ch :: cs))
+        -- REVIEW not sure about the c - 1 here - is this inclusive or not?
+        -- rawTokenise (TS l c (toks :< mktok True l (c - 1) kind (pack $ acc <>> Nil)) (ch :: cs))
+        checkNamespace kind (ch :: cs)
+      where
+        checkNamespace : Kind → List Char → Either Error TState
+        checkNamespace UIdent cs@('.' :: ' ' :: _) = rawTokenise (TS l c (toks :< mktok True l (c - 1) kind (pack $ acc <>> Nil)) cs)
+        checkNamespace UIdent ('.' :: cs) = rawTokenise (TS l (c + 1) (toks :< mktok True l c NSPrefix (pack $ acc <>> Nil)) cs)
+        checkNamespace kind cs = rawTokenise (TS l c (toks :< mktok True l (c - 1) kind (pack $ acc <>> Nil)) cs)
 
     doChar : Char -> List Char ->  Either Error TState
     doChar c cs = if elem c standalone

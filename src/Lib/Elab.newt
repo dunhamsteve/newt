@@ -1222,22 +1222,33 @@ mkPat (RAs asfc as tm, icit) = do
 mkPat (tm, icit) = do
   top <- getTop
   case splitArgs tm Nil of
+    -- This overlaps QVar a little, maybe we can factor some out
     ((RVar fc nm), b) => case lookupRaw nm top of
                 (Just (MkEntry _ _ name type (TCon _ _) _)) =>
                   error (getFC tm) "\{nm} is a type constructor"
                 (Just (MkEntry _ _ name type (DCon _ _ k str) _)) => do
-                  -- TODO check arity, also figure out why we need reverse
+                  -- TODO check arity
                   bpat <- traverse (mkPat) b
                   pure $ PatCon (getFC tm) icit name bpat Nothing
-                -- This fires when a global is shadowed by a pattern var
-                -- Just _ => error (getFC tm) "\{show nm} is not a data constructor"
-                _ => if isUpperName nm
-                        -- This is not entirely accurate - it could be a function def
-                        -- Also we might want to allow dotted function applications
-                        then error (getFC tm) "\{nm} not in scope"
+                res => if isUpperName nm
+                        -- We assume a capitalized name is not a pattern variable
+                        -- otherwise an unused variable warning is the only indication of misspelling
+                        then if isJust res
+                          then error (getFC tm) "\{nm} not a constructor"
+                          else error (getFC tm) "\{nm} not in scope"
                         else case b of
                           Nil => pure $ PatVar fc icit nm
+                          -- REVIEW We might want to allow dotted function applications
                           _ => error (getFC tm) "patvar applied to args"
+    ((QVar fc nm), b) => case lookup nm top of
+                (Just (MkEntry _ _ name type (TCon _ _) _)) =>
+                  error (getFC tm) "\{show nm} is a type constructor"
+                (Just (MkEntry _ _ name type (DCon _ _ k str) _)) => do
+                  -- TODO check arity
+                  bpat <- traverse (mkPat) b
+                  pure $ PatCon (getFC tm) icit name bpat Nothing
+                Just _ => error (getFC tm) "\{show nm} is not a data constructor"
+                Nothing => error (getFC tm) "\{show nm} not in scope"
     ((RImplicit fc), Nil) => pure $ PatWild fc icit
     ((RImplicit fc), _) => error fc "implicit pat can't be applied to arguments"
     ((RLit fc lit), Nil) => pure $ PatLit fc lit
@@ -1878,13 +1889,27 @@ check ctx tm ty = do
 
 infer ctx tm@(RUpdateRec fc _ _) = error fc "I can't infer record updates"
 
+infer ctx (QVar fc nm) = do
+  top <- getTop
+  -- FIXME expects full qualified
+  -- also duplicates logic below
+  case lookup nm top of
+    Just (MkEntry vfc q name ty def eflags) => do
+          debug "lookup \{show name} as \{show def}"
+          checkMarker fc ctx.marker q $ E fc "Erased name \{show nm} used in unerased context"
+          vty <- eval Nil ty
+          addTypeInfo fc (show nm) ctx vty vfc SemNone
+          pure (Ref fc name, vty)
+    Nothing => error fc "Bad name \{show nm}"
 infer ctx (RVar fc nm) = go 0 ctx.types
   where
     go : Int -> List (BindInfo Val) -> M (Tm × Val)
     go i Nil = do
       top <- getTop
-      case lookupRaw nm top of
-        Just (MkEntry vfc q name ty def _) => do
+      -- case lookupRaw nm top of
+      case lookupImported nm top of
+        MkEntry vfc q name ty def _ :: xs => do
+
           debug "lookup \{show name} as \{show def}"
           checkMarker fc ctx.marker q $ E fc "Erased name \{show nm} used in unerased context"
           vty <- eval Nil ty
@@ -1893,7 +1918,7 @@ infer ctx (RVar fc nm) = go 0 ctx.types
         -- Can we soften this without introducing a meta for the type
         -- a meta might be additional errors, but also could lead to narrowing of possible names...
         -- especially when we hit this for .foo
-        Nothing => do
+        Nil => do
           ty <- freshMeta (enterMarker ctx) fc (VU emptyFC) ErrorHole
           vty <- eval ctx.env ty
           let err = ENotInScope fc nm ctx vty

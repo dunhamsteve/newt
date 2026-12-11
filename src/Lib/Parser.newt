@@ -141,6 +141,7 @@ parenTypeExp = do
     | Just tm => do pure $ RImpossible (fc + fc')
   parenTypeExp' <* symbol ")"
 
+-- ident or ident@(expr)
 asAtom : Parser Raw
 asAtom = do
   fc <- getPos
@@ -150,13 +151,19 @@ asAtom = do
     Just exp => pure $ RAs fc nm exp
     Nothing  => pure $ RVar fc nm
 
+qname : Parser Raw
+qname = addFC $ do
+  ns <- some $ token NSPrefix
+  name <- uident <|> ident
+  pure $ QVar emptyFC $ QN (joinBy "." ns) name
+
 atom : Parser Raw
 atom = do
   pure MkUnit
   RU <$> getPos <* keyword "U"
     <|> recordUpdate
-    -- <|> RVar <$> getPos <*> ident
     <|> asAtom
+    <|> qname
     <|> RVar <$> getPos <*> uident
     <|> RVar <$> getPos <*> token Projection
     <|> lit
@@ -583,6 +590,11 @@ typeExpr
 
 -- And top level stuff
 
+parseModName : Parser String
+parseModName = do
+  ns <- many $ token NSPrefix
+  name <- uident
+  pure $ joinBy "." (snoc ns name)
 
 parseSig : Parser Decl
 parseSig = addFC $ try (TypeSig <$> getPos <*> quantity <*> some (addPos $ ident <|> uident <|> token Projection) <* keyword ":") <*> typeExpr
@@ -591,13 +603,7 @@ parseImport : Parser Import
 parseImport = do
   fc <- getPos
   keyword "import"
-  -- TODO revisit when we have parser for qualified names in source
-  (nameFC, ident) <- withFC uident
-  (restFC,rest) <- withFC $ many $ token Projection
-  let nameFC = case rest of
-        Nil => nameFC
-        (_ :: _) => nameFC + restFC
-  let name = joinBy "" (ident :: rest)
+  (nameFC, name) <- withFC parseModName
   pure $ MkImport fc (nameFC, name)
 
 -- Do we do pattern stuff now? or just name = lambda?
@@ -783,12 +789,7 @@ parseDecl = parseMixfix <|> parsePType <|> parsePFunc
 parseModHeader : Parser (FC × String)
 parseModHeader = do
   sameLevel (keyword "module")
-  fc <- getPos
-  name <- uident
-  rest <- many $ token Projection
-  -- FIXME use QName
-  let name = joinBy "" (name :: rest)
-  pure (fc, name)
+  withFC parseModName
 
 
 parseImports : Parser (List Import)

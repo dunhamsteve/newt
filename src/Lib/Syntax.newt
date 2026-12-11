@@ -39,6 +39,7 @@ data Decl : U
 
 data Raw : U where
   RVar : (fc : FC) -> (nm : String) -> Raw
+  QVar : (fc : FC) -> (nm : QName) -> Raw
   RLam : (fc : FC) -> BindInfo (Maybe Raw) -> (sc : Raw) -> Raw
   RApp : (fc : FC) -> (t : Raw) -> (u : Raw) -> (icit : Icit) -> Raw
   RU   : (fc : FC) -> Raw
@@ -60,6 +61,7 @@ data Raw : U where
 
 instance HasFC Raw where
   getFC (RVar fc nm) = fc
+  getFC (QVar fc nm) = fc
   getFC (RRewrite fc pf body) = fc
   getFC (RLam fc _ ty) = fc
   getFC (RApp fc t u icit) = fc
@@ -78,7 +80,8 @@ instance HasFC Raw where
   getFC (RImpossible fc) = fc
 
 instance SetFC Raw where
-  setFC (RVar fc nm) fc = RVar fc nm
+  setFC (RVar _ nm) fc = RVar fc nm
+  setFC (QVar _ nm) fc = QVar fc nm
   setFC (RRewrite _ pf body) fc = RRewrite fc pf body
   setFC (RLam fc a sc) fc = RLam fc a sc
   setFC (RApp fc t u icit) fc = RApp fc t u icit
@@ -211,7 +214,8 @@ instance Pretty Raw where
     paren p p' d = if p' < p then text "(" ++ d ++ text ")" else d
 
     asDoc : Int -> Raw -> Doc
-    asDoc p (RVar _ str) = text str
+    asDoc p (RVar _ str) = text $ show str
+    asDoc p (QVar _ str) = text $ show str
     asDoc p (RRewrite fc pf body) = paren p 0 $ text "rewrite" <+> asDoc 0 pf <+> text "in" <+> asDoc 0 body
     -- TODO print mty
     asDoc p (RLam _ (BI _ nm icit q mty) x) = paren p 0 $ text "\\" ++ wrap icit (text nm) <+> text "=>" <+> asDoc 0 x
@@ -302,6 +306,7 @@ lhsNames tm = case tm of
 substRaw : List (String × Raw) → Raw → Raw
 substRaw ss t = case t of
   RVar fc n => fromMaybe t (lookup n ss)
+  QVar fc n => QVar fc n
   (RRewrite fc pf body) => RRewrite fc (substRaw ss pf) (substRaw ss body)
   (RUpdateRec fc uc target) => RUpdateRec fc (map substUC uc) (map (substRaw ss) target)
   -- LHS only
