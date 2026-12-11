@@ -141,7 +141,9 @@ processModule importFC repo stk modns = do
       -- maybe move this to after reporting
       case mod.modErrors of
         Nil => pure MkUnit
-        _ => addError $ E nameFC "Error in import \{ns}"
+        _ => do
+          addError $ E nameFC "Error in import \{ns}"
+          for_ (reverse mod.modErrors) $ showError src >=> putStrLn
 
   log 1 "parse Decls"
   top <- getTop

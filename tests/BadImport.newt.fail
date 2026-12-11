@@ -1,5 +1,11 @@
 *** Process tests/BadImport.newt
 module BadImport
+ERROR at tests/BadImport.newt:4:8--4:22: error reading tests/Does/Not/Exist.newt: Error: ENOENT: no such file or directory, open 'tests/Does/Not/Exist.newt'
+  
+  -- Error should point to name here
+  import Does.Not.Exist
+         ^^^^^^^^^^^^^^
+
 ERROR at tests/BadImport.newt:4:8--4:22: Error in import Does.Not.Exist
   
   -- Error should point to name here
